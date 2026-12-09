@@ -3,7 +3,7 @@
 [![Kodi 21 Omega](https://img.shields.io/badge/Kodi-21%20Omega-17B2E7)](https://kodi.tv/)
 [![Python 3](https://img.shields.io/badge/Python-3-3776AB)](https://www.python.org/)
 [![Tests](https://github.com/kiaoragithub/kodi-nzonscreen-addon/actions/workflows/validate.yml/badge.svg)](https://github.com/kiaoragithub/kodi-nzonscreen-addon/actions/workflows/validate.yml)
-[![Version](https://img.shields.io/badge/version-1.1.4-brightgreen)](https://github.com/kiaoragithub/kodi-nzonscreen-addon)
+[![Version](https://img.shields.io/badge/version-1.1.5-brightgreen)](https://github.com/kiaoragithub/kodi-nzonscreen-addon)
 
 ![NZ On Screen for Kodi](resources/fanart.png)
 
@@ -18,7 +18,7 @@ An unofficial Kodi video add-on for browsing and playing the public catalogue at
 
 - Browse television, film, series, music videos, music artists, commercials, short films,
   web productions, collections, interview collections, profiles and NZOS+
-- Search by live NZ On Screen categories, genres and decades
+- Search by live NZ On Screen categories and genres, select decades and combine filters with the site’s sort options
 - Browse collection themes, profile roles, paginated interview groups and nested seasons
 - Open first-level and deeper nested website pages
 - Play single videos and correctly ordered multi-part programmes
@@ -41,7 +41,7 @@ Installing through the repository allows Kodi to receive future add-on updates a
 
 ## Direct installation
 
-Download [`NZ-On-Screen-Kodi-1.1.4.zip`](https://github.com/kiaoragithub/kodi-nzonscreen-addon/raw/main/NZ-On-Screen-Kodi-1.1.4.zip),
+Download [`NZ-On-Screen-Kodi-1.1.5.zip`](https://github.com/kiaoragithub/kodi-nzonscreen-addon/raw/main/NZ-On-Screen-Kodi-1.1.5.zip),
 then select **Settings → Add-ons → Install from zip file** in Kodi. Direct installation works,
 but installing the repository first is recommended for automatic updates.
 
@@ -51,8 +51,8 @@ video is played for the first time.
 ## Playback behaviour
 
 - A page containing one playable video starts it directly.
-- A page containing multiple clips offers **Play all parts** or a choice of individual clips.
-- **Play all parts** plays every clip consecutively in one Kodi playlist.
+- A page containing multiple clips offers a choice of individual clips.
+- **Play all parts** queues consecutive numbered programme parts. Trailers and other unnumbered extras remain individually selectable.
 - Numbered programme parts are shown in their natural order, with credits last.
 - Rental, account, rights and geographic restrictions continue to be enforced by NZ On Screen.
 - The public catalogue includes restricted titles; general search does not expose rental entitlements.
@@ -115,7 +115,7 @@ for release history.
 ## Project links
 
 - [Install using the NZ On Screen repository](https://kiaoragithub.github.io/kodi-nzonscreen-addon/)
-- [Download the latest direct-install ZIP](https://github.com/kiaoragithub/kodi-nzonscreen-addon/raw/main/NZ-On-Screen-Kodi-1.1.4.zip)
+- [Download the latest direct-install ZIP](https://github.com/kiaoragithub/kodi-nzonscreen-addon/raw/main/NZ-On-Screen-Kodi-1.1.5.zip)
 - [Read the release history](CHANGELOG.md)
 - [Report a problem or request a feature](https://github.com/kiaoragithub/kodi-nzonscreen-addon/issues)
 - [View the source code](https://github.com/kiaoragithub/kodi-nzonscreen-addon)

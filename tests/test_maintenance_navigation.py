@@ -39,10 +39,39 @@ class MaintenanceNavigationTests(unittest.TestCase):
         self.addon.search_dialog()
         sys.modules['xbmcplugin'].endOfDirectory.assert_called_once_with(7, succeeded=False)
 
+    def test_filtered_search_combines_live_filter_options(self):
+        self.dialog.input.return_value = '  Māori & music  '
+        self.dialog.select.side_effect = [1, 0]
+        self.dialog.multiselect.side_effect = [[0, 1], [1]]
+        self.addon.nzos.filters = MagicMock(return_value={
+            'categories': [{'id': 'Film', 'display_name': 'Film', 'allow_genre': True, 'allow_decade': True}],
+            'genres': [{'id': 39, 'display_name': 'Documentary'}, {'id': 40, 'display_name': 'Captioned'}],
+            'sort': [{'id': '-last_published_at', 'display_name': 'Latest'}],
+        })
+        self.addon.show_search = MagicMock()
+        self.addon.filtered_search()
+        offered_decade = self.dialog.multiselect.call_args.args[1][1].rstrip('s')
+        self.addon.show_search.assert_called_once_with(
+            'Māori & music', category='Film', genre='39,40', decade=offered_decade,
+            sort='-last_published_at')
+
     def test_multiple_filters_and_last_page(self):
         self.addon.nzos.search = MagicMock(return_value={'results': [], 'pagination': {'total_count': 40, 'page_size': 20}})
         self.addon.show_search('Māori', 2, 'Film,Television', '39,49', '1980,1990')
         self.addon.nzos.search.assert_called_once_with('Māori', 2, ['39', '49'], ['1980', '1990'], ['Film', 'Television'], '')
+        self.assertEqual(self.urls(), [])
+
+    def test_live_short_final_page_has_no_next_link(self):
+        self.addon.nzos.search = MagicMock(side_effect=[
+            {'results': [{}] * 20, 'pagination': {'page_number': 1, 'page_size': 20, 'total_count': 28}},
+            {'results': [{}] * 8, 'pagination': {'page_number': 2, 'page_size': 8, 'total_count': 28}},
+        ])
+        self.addon.show_search('1951')
+        next_url, = self.urls()
+        sys.modules['xbmcplugin'].addDirectoryItem.reset_mock()
+        sys.argv[2] = '?' + urllib.parse.urlsplit(next_url).query
+        self.addon.nzos.configure_session = MagicMock()
+        self.addon.run()
         self.assertEqual(self.urls(), [])
 
     def test_empty_results_do_not_divide_by_zero(self):
@@ -73,9 +102,22 @@ class MaintenanceNavigationTests(unittest.TestCase):
         self.addon.play.assert_called_once_with('1', 'Trailer', 'Human title')
         self.addon.play.reset_mock()
         self.addon.nzos.page_links.return_value['videos'].append({'video_id': '2', 'label': 'Excerpt'})
-        self.dialog.select.return_value = 2
+        self.dialog.select.return_value = 1
         self.addon.play_page('/videos/title/')
         self.addon.play.assert_called_once_with('2', 'Excerpt', 'Human title')
+
+    def test_rental_with_trailer_has_individual_selection_only(self):
+        videos = [{'video_id': '1', 'label': 'Mārama', 'is_rental': True},
+                  {'video_id': '2', 'label': 'The trailer for this feature film'}]
+        self.addon.nzos.page_links = MagicMock(return_value={'title': 'Mārama', 'links': [], 'videos': videos})
+        self.addon.play = MagicMock()
+        self.dialog.select.return_value = 1
+        self.addon.play_page('/videos/marama-2025/')
+
+        self.dialog.select.assert_called_once_with(
+            'Mārama', ['Mārama [Rental entitlement required]', 'The trailer for this feature film'])
+        self.addon.play.assert_called_once_with('2', 'The trailer for this feature film', 'Mārama')
+        self.xbmc.executebuiltin.assert_not_called()
 
     def test_page_title_replaces_technical_provider_filename(self):
         self.addon.nzos.playback = MagicMock(return_value={'manifest': 'https://example.test/a.mpd', 'license': 'https://example.test/wv',

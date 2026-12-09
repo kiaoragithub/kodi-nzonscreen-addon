@@ -5,7 +5,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '1.1.4'
+VERSION = '1.1.5'
 ADDON_ID = 'plugin.video.nzonscreen'
 DIRECT = ROOT / ('NZ-On-Screen-Kodi-%s.zip' % VERSION)
 REPO = ROOT / ('docs/zips/%s/%s-%s.zip' % (ADDON_ID, ADDON_ID, VERSION))

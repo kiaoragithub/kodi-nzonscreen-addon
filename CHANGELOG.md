@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.5 — 2026-12-09
+
+- Resolved misleading Play All on pages containing unrelated clips or a rental and its trailer.
+- Queue consecutive numbered programme parts in order and leave unnumbered extras selectable.
+- Fixed spurious Next page links when the final results page is shorter.
+- Added filtered search with live categories, genres and sort options, plus decade selection.
+
 ## 1.1.4 — 2026-10-10
 
 - Browse real season folders and recover their episode lists from the public parent-series tree.

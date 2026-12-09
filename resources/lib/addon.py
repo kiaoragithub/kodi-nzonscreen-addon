@@ -59,6 +59,7 @@ def item(label, url, folder=True, playable=False, art=None, info=None, context=N
 
 def root():
     item('Search', plugin_url('search'), True)
+    item('Filtered search', plugin_url('filteredsearch'), True)
     item('My NZ On Screen account', plugin_url('account'), True)
     item('Browse by category, genre or decade', plugin_url('filters'), True)
     for label, action, params in ROOT:
@@ -211,9 +212,9 @@ def show_page(path):
     if data.get('page_type') == 'ProfileListingPage':
         show_search(category='Profile', sort='title')
         return
-    if len(data['videos']) > 1:
+    if nzos.programme_playlist(data['videos']):
         item('Play all parts', plugin_url('playall', path=path), False)
-    for index, video in enumerate(data['videos']):
+    for video in data['videos']:
         label = video_label(video) if len(data['videos']) > 1 else ('Play ' + video_label(video))
         item(label, plugin_url('play', video_id=video['video_id'], clip_label=video['label'],
                               page_title=data['title']), False, True)
@@ -238,17 +239,19 @@ def play_page(path):
     if len(data['videos']) == 1:
         play(data['videos'][0]['video_id'], data['videos'][0]['label'], data['title'])
         return
-    labels = ['Play all parts'] + [video_label(x) for x in data['videos']]
+    has_playlist = bool(nzos.programme_playlist(data['videos']))
+    labels = ['Play all parts'] if has_playlist else []
+    labels.extend(video_label(video) for video in data['videos'])
     selected = xbmcgui.Dialog().select(data['title'] or 'Choose video', labels)
-    if selected == 0:
+    if has_playlist and selected == 0:
         # This page was opened as a playable item, so Kodi is currently waiting
         # for setResolvedUrl(). Starting Player.play() in that resolver can crash
         # Kodi on some platforms. End the resolver and start the playlist from a
         # separate, non-resolver plugin invocation instead.
         xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())
         xbmc.executebuiltin('RunPlugin(%s)' % plugin_url('playall', path=path))
-    elif selected > 0:
-        video = data['videos'][selected - 1]
+    elif selected >= 0:
+        video = data['videos'][selected - int(has_playlist)]
         play(video['video_id'], video['label'], data['title'])
     else:
         xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())
@@ -276,6 +279,31 @@ def search_dialog():
         show_search(query, 1)
     else:
         xbmcplugin.endOfDirectory(HANDLE, succeeded=False)
+
+
+def filtered_search():
+    dialog = xbmcgui.Dialog()
+    query = dialog.input('Search NZ On Screen (optional)', type=xbmcgui.INPUT_ALPHANUM)
+    data = nzos.filters()
+    categories = data.get('categories', [])
+    category_index = dialog.select('Category', ['All categories'] +
+                                   [entry['display_name'] for entry in categories])
+    if category_index < 0:
+        xbmcplugin.endOfDirectory(HANDLE, succeeded=False)
+        return
+    category = categories[category_index - 1] if category_index else {}
+    genres = data.get('genres', []) if category.get('allow_genre', True) else []
+    decades = list(range(10 * (datetime.now().year // 10), 1909, -10))
+    if not category.get('allow_decade', True):
+        decades = []
+    sorting = data.get('sort', [])
+    genre_indexes = dialog.multiselect('Genres (optional)', [entry['display_name'] for entry in genres]) if genres else []
+    decade_indexes = dialog.multiselect('Decades (optional)', [f'{year}s' for year in decades]) if decades else []
+    sort_index = dialog.select('Sort results', [entry['display_name'] for entry in sorting]) if sorting else -1
+    show_search(query.strip(), category=category.get('id', ''),
+                genre=','.join(str(genres[index]['id']) for index in genre_indexes or []),
+                decade=','.join(str(decades[index]) for index in decade_indexes or []),
+                sort=sorting[sort_index]['id'] if sort_index >= 0 else '')
 
 
 def search_result_to_item(result):
@@ -307,7 +335,17 @@ def search_result_to_item(result):
          context=context)
 
 
-def show_search(query='', page=1, category='', genre='', decade='', sort=''):
+def next_page_offset(data, page, offset):
+    """The live API reports the number returned, including short final pages."""
+    pagination = data.get('pagination') or {}
+    size = int(pagination.get('page_size') or 0)
+    count = len(data.get('results', []))
+    if offset is None:
+        offset = (page - 1) * size
+    return offset + (count or size)
+
+
+def show_search(query='', page=1, category='', genre='', decade='', sort='', offset=None):
     data = nzos.search(query, page, genre.split(',') if genre else None,
                        decade.split(',') if decade else None,
                        category.split(',') if ',' in category else category, sort)
@@ -315,12 +353,13 @@ def show_search(query='', page=1, category='', genre='', decade='', sort=''):
         search_result_to_item(result)
     pagination = data.get('pagination') or {}
     total = int(pagination.get('total_count') or 0)
-    page_size = int(pagination.get('page_size') or 20)
-    total_pages = data.get('total_pages') or data.get('pages') or ((total + page_size - 1) // page_size)
-    has_next = data.get('next') or data.get('has_next') or (total_pages and page < total_pages)
+    next_offset = next_page_offset(data, page, offset)
+    total_pages = data.get('total_pages') or data.get('pages')
+    has_next = data.get('next') or data.get('has_next') or (
+        page < total_pages if total_pages else next_offset < total)
     if has_next:
         item('Next page', plugin_url('results', query=query, page=page + 1, category=category,
-                                     genre=genre, decade=decade, sort=sort), True)
+                                     genre=genre, decade=decade, sort=sort, offset=next_offset), True)
     xbmcplugin.setContent(HANDLE, 'videos')
     xbmcplugin.endOfDirectory(HANDLE)
 
@@ -349,16 +388,16 @@ def show_special_filters(kind):
     xbmcplugin.endOfDirectory(HANDLE)
 
 
-def show_special(kind, value, page=1):
+def show_special(kind, value, page=1, offset=None):
     handlers = {'collection': nzos.collection_search, 'profile': nzos.profile_search,
                 'interview': nzos.interview_search}
     data = handlers[kind](value, page)
     for result in data.get('results', []):
         search_result_to_item(result)
     pagination = data.get('pagination') or {}
-    size = int(pagination.get('page_size') or 20)
-    if page * size < int(pagination.get('total_count') or 0):
-        item('Next page', plugin_url('special', kind=kind, value=value, page=page + 1), True)
+    next_offset = next_page_offset(data, page, offset)
+    if next_offset < int(pagination.get('total_count') or 0):
+        item('Next page', plugin_url('special', kind=kind, value=value, page=page + 1, offset=next_offset), True)
     xbmcplugin.setContent(HANDLE, 'videos')
     xbmcplugin.endOfDirectory(HANDLE)
 
@@ -418,6 +457,7 @@ def run():
     params = dict(urllib.parse.parse_qsl(sys.argv[2][1:] if len(sys.argv) > 2 else ''))
     action = params.get('action', 'root')
     try:
+        offset = int(params['offset']) if 'offset' in params else None
         if action == 'root': root()
         elif action == 'account': account_menu()
         elif action == 'login': login_dialog()
@@ -435,21 +475,25 @@ def run():
         elif action == 'playpage': play_page(params['path'])
         elif action == 'playall':
             data = nzos.page_links(params['path'])
-            play_all(data['videos'], data['title'])
+            videos = nzos.programme_playlist(data['videos'])
+            if not videos:
+                raise nzos.NZOSError('This page has no continuous programme playlist.')
+            play_all(videos, data['title'])
         elif action == 'play': play(params['video_id'], params.get('clip_label', ''), params.get('page_title', ''))
         elif action == 'search': search_dialog()
+        elif action == 'filteredsearch': filtered_search()
         elif action == 'filters': show_filters()
         elif action == 'collectionfilters': show_special_filters('collection')
         elif action == 'profilefilters': show_special_filters('profile')
-        elif action == 'special': show_special(params['kind'], params['value'], int(params.get('page', 1)))
+        elif action == 'special': show_special(params['kind'], params['value'], int(params.get('page', 1)), offset)
         elif action == 'results':
             show_search(params.get('query', ''), int(params.get('page', 1)), params.get('category', ''),
-                        params.get('genre', ''), params.get('decade', ''), params.get('sort', ''))
+                        params.get('genre', ''), params.get('decade', ''), params.get('sort', ''), offset)
     except Exception as exc:
         xbmc.log('NZ On Screen error: %s' % exc, xbmc.LOGERROR)
         xbmcgui.Dialog().notification('NZ On Screen', str(exc), xbmcgui.NOTIFICATION_ERROR, 7000)
         if action in ('play', 'playpage'):
             xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())
         elif action in ('root', 'account', 'watchlist', 'page', 'search', 'filters', 'results',
-                        'special', 'collectionfilters', 'profilefilters'):
+                        'special', 'collectionfilters', 'profilefilters', 'filteredsearch'):
             xbmcplugin.endOfDirectory(HANDLE, succeeded=False)

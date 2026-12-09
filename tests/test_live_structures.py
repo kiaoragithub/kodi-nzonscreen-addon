@@ -59,6 +59,18 @@ class LiveStructureTests(unittest.TestCase):
         self.assertNotIn('is_rental', videos[1])
         self.assertEqual(videos[1]['video_id'], '6393473255112')
 
+    def test_playlist_excludes_extras_and_requires_consecutive_parts(self):
+        for case in CASES:
+            path = case['path']
+            if path not in ('/videos/1951-2001/', '/videos/marama-2025/'):
+                continue
+            with self.subTest(path=path):
+                videos = nzos.extract_videos(hydration(case['data']), path)
+                expected = videos[:-1] if path.startswith('/videos/1951-') else []
+                self.assertEqual(nzos.programme_playlist(videos), expected)
+                if expected:
+                    self.assertEqual(nzos.programme_playlist(videos[:1] + videos[2:]), [])
+
     def test_duplicate_and_foreign_parent_reject_without_fallback(self):
         source = '{"name":"Wrong","navigation":{"navigation_type":"video","video_id":123},' \
                  '"parent_page":{"html_url":"https://www.nzonscreen.com/videos/other/"},' \

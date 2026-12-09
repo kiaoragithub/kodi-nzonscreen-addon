@@ -11,7 +11,7 @@ import urllib.request
 from html.parser import HTMLParser
 
 BASE = 'https://www.nzonscreen.com'
-UA = 'Mozilla/5.0 (Linux; Android TV) Kodi/21 NZOnScreen-Addon/1.1.4'
+UA = 'Mozilla/5.0 (Linux; Android TV) Kodi/21 NZOnScreen-Addon/1.1.5'
 
 _cookies = None
 _opener = urllib.request.build_opener()
@@ -343,22 +343,32 @@ def _structured_videos(data, page_path):
     return _order_videos(out)
 
 
-def _order_videos(videos):
+def _part_number(entry):
     words = {'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5,
              'six': 6, 'seven': 7, 'eight': 8, 'nine': 9, 'ten': 10,
              'first': 1, 'second': 2, 'third': 3, 'fourth': 4, 'fifth': 5,
              'sixth': 6, 'seventh': 7, 'eighth': 8, 'ninth': 9, 'tenth': 10}
-    def number(entry):
-        label = entry['label'].lower()
-        found = re.search(r'\b(?:part|episode)\s+(\d+|%s)\b' % '|'.join(words), label)
-        if not found:
-            found = re.search(r'\b(%s)\s+of\s+(?:\d+|%s)\s+parts?\b' %
-                              ('|'.join(words), '|'.join(words)), label)
-        if not found:
-            found = re.match(r'(\d+)\s*:', label)
-        token = found.group(1) if found else ''
-        return words.get(token, int(token) if token.isdigit() else 0)
-    numbers = [number(entry) for entry in videos]
+    label = entry['label'].lower()
+    found = re.search(r'\b(?:part|episode)\s+(\d+|%s)\b' % '|'.join(words), label)
+    if not found:
+        found = re.search(r'\b(%s)\s+of\s+(?:\d+|%s)\s+parts?\b' %
+                          ('|'.join(words), '|'.join(words)), label)
+    if not found:
+        found = re.match(r'(\d+)\s*:', label)
+    token = found.group(1) if found else ''
+    return words.get(token, int(token) if token.isdigit() else 0)
+
+
+def programme_playlist(videos):
+    """Offer continuous playback only for an unambiguous numbered programme."""
+    parts = [(number, video) for video in videos if (number := _part_number(video))]
+    if len(parts) < 2 or sorted(number for number, _ in parts) != list(range(1, len(parts) + 1)):
+        return []
+    return [video for _, video in sorted(parts, key=lambda part: part[0])]
+
+
+def _order_videos(videos):
+    numbers = [_part_number(entry) for entry in videos]
     if sum(n > 0 for n in numbers) >= 2:
         return [entry for _, entry in sorted(enumerate(videos), key=lambda pair:
                 (0, numbers[pair[0]]) if numbers[pair[0]] else
@@ -558,7 +568,7 @@ def interview_search(group_id, page=1):
 
 def playback(video_id):
     payload = {'eventType': 'play', 'platform': 'web', 'name': 'NZOS Kodi Add-on',
-               'appVersion': '1.1.4',
+               'appVersion': '1.1.5',
                'device': {'deviceId': 'Kodi', 'deviceType': 'tv', 'userAgent': UA}}
     raw, _ = request('/api/v3/user/playback/' + str(video_id), payload)
     result = json.loads(raw.decode('utf-8'))
